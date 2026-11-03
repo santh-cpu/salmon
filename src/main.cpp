@@ -155,6 +155,8 @@ void audioPipeline(TunerState &st, TuningRegistry &reg) {
   std::vector<double> overlap(8192, 0.0);
   std::vector<double> hop;
   double envelopeDb = -120.0;
+  constexpr int LOST_FRAMES = 20; // ~0.5 s of hops with no valid pitch
+  int lostFrames = LOST_FRAMES;
   try {
     auto cap = std::make_unique<AudioCapture>();
     while (g_running) {
@@ -168,7 +170,11 @@ void audioPipeline(TunerState &st, TuningRegistry &reg) {
       auto res = cv.detect(overlap);
       st.db.store(res.db);
 
-      if (res.db < -50.0) {
+      // No level gate: a note is "lost" when the detectors stop finding a
+      // pitch for a while, not when the input is quiet.
+      if (res.valid) {
+        lostFrames = 0;
+      } else if (++lostFrames >= LOST_FRAMES) {
         if (st.displayState.load() == DisplayState::LIVE)
           st.displayState.store(DisplayState::FROZEN);
         st.listening.store(false);

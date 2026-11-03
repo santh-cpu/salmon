@@ -13,7 +13,7 @@ pluck a string. it listens and tells you what to do. that's it, go tune your gui
 
 ## Why salmon
 
-salmon runs **two Pitch Detection algorithms at the same time (YIN and HPS)**. YIN algorithm excels in detecting pitch of low frequency signals and fumbles in the higher range. HPS, however excels in the higher frequency range as per observation. the final reading is only displayed when both algorithms agree (within 25 cents), proving to be more accurate than either of them individually.
+salmon runs **two Pitch Detection algorithms at the same time (YIN and a spectral peak detector)**. the reported pitch is the **highest-amplitude frequency in the spectrum**, folded down to its fundamental when that peak turns out to be an overtone (guitar strings often have a stronger 2nd or 3rd harmonic than fundamental). YIN's period estimate acts as the cross-check: the final reading is only displayed when both agree (within 25 cents). there is no input-level noise gate; weak signals are judged by whether a stable pitch is found, not by how loud they are.
 
 on top of that, a **Kalman Filter** smooths the output over time so the display doesn't flicker around when detecting small disturbances.
 
@@ -89,8 +89,8 @@ skinnylove C2 G2 E3 G3 C4 C4
 ## Technical Highlights
 
 - **YIN**: known for its excellent accuracy in Pitch Detection, with error rates significantly lower than many competing methods. performance can drop in high-noise environments
-- **HPS (Harmonic Product Spectrum)**: generally effective at identifying fault components and distinguishing the Fundamental Frequency from noise. generally not suitable for identifying pitch in very low-frequency ranges (e.g., below 50 Hz)
-- **Cross-validation**: both algorithms run in parallel. if they land within 25 cents of each other, the reading is trusted. if not, salmon stays quiet rather than guessing
+- **Dominant-peak detection with overtone folding**: takes the strongest FFT peak (log-parabolic interpolation for sub-bin accuracy). if that peak is the Nth harmonic, a peak near f/N that is at least 10% (-20 dB) of its magnitude, and has harmonic support of its own, is taken as the fundamental instead
+- **Cross-validation**: both detectors run in parallel. if they land within 25 cents of each other, the reading is trusted. if not, salmon stays quiet rather than guessing
 - **Kalman Filter**: smooths pitch over time. responsive to real changes, resistant to jitter
 - **Hann Window + Overlap-add**: standard DSP trick to keep spectral analysis clean at frame boundaries
 - **Lock-free SPSC Ring Buffer**: the Audio Capture thread and the processing thread never block each other

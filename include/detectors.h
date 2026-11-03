@@ -9,8 +9,10 @@ struct YINResult {
   bool valid;
 };
 
-struct HPSResult {
-  double freq, db;
+struct PeakResult {
+  double freq;     // fundamental, resolved from the dominant spectral peak
+  double dominant; // frequency of the strongest spectral peak (may be an overtone)
+  double db;
   bool valid;
 };
 
@@ -30,7 +32,9 @@ public:
   void reset();
 };
 
-class HPSDetector {
+// Finds the strongest spectral peak and folds it down to its fundamental if
+// it turns out to be an overtone.
+class PeakDetector {
   int N_;
   fftw_plan plan_;
   double *in_;
@@ -39,15 +43,15 @@ class HPSDetector {
   KalmanSmoother kalman_;
 
 public:
-  explicit HPSDetector(int N);
-  ~HPSDetector();
-  HPSResult detect(const std::vector<double> &frame);
+  explicit PeakDetector(int N);
+  ~PeakDetector();
+  PeakResult detect(const std::vector<double> &frame);
   void reset();
 };
 
 class CrossValidator {
   YINDetector yin_;
-  HPSDetector hps_;
+  PeakDetector peak_;
 
 public:
   explicit CrossValidator(int N);
