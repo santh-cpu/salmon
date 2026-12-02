@@ -1,6 +1,7 @@
 #include "music.h"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace Music {
 constexpr double A4_REF = 440.0;
