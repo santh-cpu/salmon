@@ -1,1 +1,5 @@
 build/
+.DS_Store
+instructions.txt
+salmon-low-strings.patch
+src/.DS_Store
