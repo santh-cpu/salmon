@@ -8,6 +8,7 @@ add_executable(salmon
     src/kalman_smoother.cpp
     src/hann_window.cpp
     src/detectors.cpp
+    src/hum_filter.cpp
     src/tuner_state.cpp
     src/tuning_registry.cpp
     src/audio_capture.cpp

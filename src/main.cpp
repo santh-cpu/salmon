@@ -1,5 +1,7 @@
+#include "ambient.h"
 #include "audio_capture.h"
 #include "detectors.h"
+#include "hum_filter.h"
 #include "music.h"
 #include "raw_term.h"
 #include "tuner_state.h"
@@ -152,11 +154,17 @@ void renderTUI(TunerState &st, TuningRegistry &reg, const std::string &status,
 
 void audioPipeline(TunerState &st, TuningRegistry &reg) {
   CrossValidator cv(8192);
+  HumFilter hum(44100.0);
+  AmbientTracker ambient;
   std::vector<double> overlap(8192, 0.0);
   std::vector<double> hop;
   double envelopeDb = -120.0;
   constexpr int LOST_FRAMES = 20; // ~0.5 s of hops with no valid pitch
+  // After a pluck the analysis window is only partly filled with the note, and
+  // low strings read up to ~20 cents off. Wait for it to fill before showing.
+  constexpr int SETTLE_FRAMES = 6; // ~140 ms
   int lostFrames = LOST_FRAMES;
+  int framesSinceOnset = SETTLE_FRAMES;
   try {
     auto cap = std::make_unique<AudioCapture>();
     while (g_running) {
@@ -164,15 +172,18 @@ void audioPipeline(TunerState &st, TuningRegistry &reg) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
         continue;
       }
+      hum.process(hop);
       std::rotate(overlap.begin(), overlap.begin() + 1024, overlap.end());
       std::copy(hop.begin(), hop.end(), overlap.end() - 1024);
 
       auto res = cv.detect(overlap);
       st.db.store(res.db);
 
-      // No level gate: a note is "lost" when the detectors stop finding a
-      // pitch for a while, not when the input is quiet.
-      if (res.valid) {
+      // No fixed level gate. A frame counts when it is above the room's own
+      // background level (steady hum/noise is learned and ignored), and a note
+      // is "lost" after ~0.5 s without a valid pitch.
+      bool active = ambient.update(res.db);
+      if (res.valid && active) {
         lostFrames = 0;
       } else if (++lostFrames >= LOST_FRAMES) {
         if (st.displayState.load() == DisplayState::LIVE)
@@ -188,10 +199,13 @@ void audioPipeline(TunerState &st, TuningRegistry &reg) {
       if (res.db > envelopeDb + 10.0) {
         st.stableBuffer.clear();
         cv.reset();
+        framesSinceOnset = 0;
+      } else {
+        ++framesSinceOnset;
       }
       envelopeDb = std::max(res.db, envelopeDb - 0.5);
 
-      if (res.valid) {
+      if (res.valid && active && framesSinceOnset >= SETTLE_FRAMES) {
         if (st.gateFreq(res.freq, res.crossValidated)) {
           double gatedFreq = st.getStableMean();
           st.freq.store(gatedFreq);
